@@ -235,6 +235,7 @@
 
 - [相机传感器供应商变体与长焦、超广角模块资料（2026-12-27）](analysis/2026-12-27-camera-module-variants.md)：广角 OVX8000 与前摄 OV20B40 的 `_i`、`_ii` 供应商变体解析结果一致，已放开导出、内核 profile 白名单与构建选择；记录长焦 OV50M 与超广角 OV08F 的模块结构与真机 bring-up 缺口。
 
+- [GitHub Actions macOS 内核构建与相机资料（2026-12-27）](progress/2026-12-27-github-actions-and-camera-variants.md)：`macos-26-intel` runner（Xcode 26.6、iPhoneOS 26.5 SDK）构建 XNU 12377 成功，记录 `gmake`/`nproc` 修复、内核产物摘要、V57 设备清单与超广角/长焦挂线。
 ## 8. 上游与同类项目对照
 
 - [小米 15 iOS 26 参考仓库对照（2026-10-31）](analysis/2026-10-31-dada-reference-comparison.md)。
