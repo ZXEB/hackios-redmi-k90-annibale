@@ -51,34 +51,28 @@ jobs:
           if ! command -v gmake >/dev/null 2>&1; then
             brew install make
           fi
-          if ! command -v nproc >/dev/null 2>&1; then
-            brew install coreutils
-          fi
           mkdir -p "$RUNNER_TEMP/tools"
           GM="$(brew --prefix make)"
-          GC="$(brew --prefix coreutils)"
           for cand in "$GM/bin/gmake" "$GM/libexec/gnubin/gmake" "$GM/libexec/gnubin/make" "$GM/bin/make"; do
             if [ -x "$cand" ]; then
               ln -sf "$cand" "$RUNNER_TEMP/tools/gmake"
               break
             fi
           done
-          for cand in "$GC/libexec/gnubin/nproc" "$GC/bin/gnproc" "$GC/bin/nproc"; do
-            if [ -x "$cand" ]; then
-              ln -sf "$cand" "$RUNNER_TEMP/tools/nproc"
-              break
-            fi
-          done
+          if ! command -v nproc >/dev/null 2>&1; then
+            # XNU's Makefile calls GNU nproc; macOS has no nproc, and building coreutils from
+            # source on the Intel runner is slow. sysctl returns the same CPU count.
+            printf '#!/bin/sh\nexec /usr/sbin/sysctl -n hw.ncpu\n' > "$RUNNER_TEMP/tools/nproc"
+            chmod 755 "$RUNNER_TEMP/tools/nproc"
+          fi
           test -x "$RUNNER_TEMP/tools/gmake"
-          test -x "$RUNNER_TEMP/tools/nproc"
-          # XNU's Makefile calls plain `nproc` and `gmake`; expose the GNU tools to the next steps.
+          # XNU's Makefile calls plain `gmake` and `nproc`; expose the tools to the next steps.
           echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
           echo "GMAKE=$RUNNER_TEMP/tools/gmake" >> "$GITHUB_ENV"
           echo "brew prefix make: $GM"
-          echo "brew prefix coreutils: $GC"
           "$RUNNER_TEMP/tools/gmake" --version | head -1
-          "$RUNNER_TEMP/tools/nproc" --version | head -1
           "$RUNNER_TEMP/tools/nproc"
+          command -v unifdef >/dev/null 2>&1 || test -x /usr/local/bin/unifdef
           unifdef -V 2>&1 | head -1 || true
 
       - name: Build xnu-12377 kernel
