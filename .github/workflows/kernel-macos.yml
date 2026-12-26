@@ -36,14 +36,22 @@ jobs:
             brew install make
           fi
           GM="$(brew --prefix make)"
-          for d in "$GM/libexec/gnubin" "$GM/bin"; do
-            if [ -x "$d/gmake" ]; then
-              echo "$d" >> "$GITHUB_PATH"
+          mkdir -p "$RUNNER_TEMP/tools"
+          for cand in "$GM/bin/gmake" "$GM/libexec/gnubin/gmake" "$GM/libexec/gnubin/make" "$GM/bin/make"; do
+            if [ -x "$cand" ]; then
+              ln -sf "$cand" "$RUNNER_TEMP/tools/gmake"
+              break
             fi
           done
-          echo "gmake before PATH update: $(command -v gmake || true)"
+          test -x "$RUNNER_TEMP/tools/gmake"
+          # Reported to the following step through GITHUB_PATH and GITHUB_ENV, not this shell's PATH.
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+          echo "GMAKE=$RUNNER_TEMP/tools/gmake" >> "$GITHUB_ENV"
           echo "brew prefix make: $GM"
           ls -la "$GM/bin" | head -20
+          ls -la "$GM/libexec/gnubin" 2>/dev/null | head -10 || true
+          "$RUNNER_TEMP/tools/gmake" --version | head -1
+          unifdef -V 2>&1 | head -1 || true
 
       - name: Build xnu-12377 kernel
         working-directory: hackios-xnu-kernel
@@ -51,6 +59,7 @@ jobs:
           set -euo pipefail
           which gmake
           gmake --version | head -1
+          echo "MAKE env: ${MAKE:-unset}"
           xnu26/apply.sh
           xnu26/deps-macos.sh --stage1
           xnu26/build-macos.sh exporthdrs installhdrs
