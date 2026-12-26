@@ -233,6 +233,8 @@
 - [2026-11-08 Wi-Fi 状态栏灰标与 LQM 事件](progress/2026-11-08-wifi-lqm39.md)。
 - [音频播放、相机适配与视频硬解进展记录（2026-11-11）](progress/2026-11-11-multimedia-bringup.md)。
 
+- [相机传感器供应商变体与长焦、超广角模块资料（2026-12-27）](analysis/2026-12-27-camera-module-variants.md)：广角 OVX8000 与前摄 OV20B40 的 `_i`、`_ii` 供应商变体解析结果一致，已放开导出、内核 profile 白名单与构建选择；记录长焦 OV50M 与超广角 OV08F 的模块结构与真机 bring-up 缺口。
+
 ## 8. 上游与同类项目对照
 
 - [小米 15 iOS 26 参考仓库对照（2026-10-31）](analysis/2026-10-31-dada-reference-comparison.md)。
