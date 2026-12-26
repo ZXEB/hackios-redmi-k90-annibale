@@ -1,0 +1,78 @@
+name: kernel-macos
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 360
+    steps:
+      - name: Checkout workspace and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Show toolchain
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          df -h /
+
+      - name: Install host build tools
+        run: |
+          set -euo pipefail
+          if ! command -v unifdef >/dev/null 2>&1; then
+            brew install unifdef
+          fi
+          if ! command -v gmake >/dev/null 2>&1; then
+            brew install make
+          fi
+          GM="$(brew --prefix make)"
+          for d in "$GM/libexec/gnubin" "$GM/bin"; do
+            if [ -x "$d/gmake" ]; then
+              echo "$d" >> "$GITHUB_PATH"
+            fi
+          done
+          echo "gmake before PATH update: $(command -v gmake || true)"
+          echo "brew prefix make: $GM"
+          ls -la "$GM/bin" | head -20
+
+      - name: Build xnu-12377 kernel
+        working-directory: hackios-xnu-kernel
+        run: |
+          set -euo pipefail
+          which gmake
+          gmake --version | head -1
+          xnu26/apply.sh
+          xnu26/deps-macos.sh --stage1
+          xnu26/build-macos.sh exporthdrs installhdrs
+          xnu26/deps-macos.sh --stage2
+          xnu26/build-macos.sh
+
+      - name: Collect artifacts
+        run: |
+          set -euo pipefail
+          K=hackios-xnu-kernel/xnu-src/xnu-12377.121.6/BUILD/obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837
+          test -f "$K"
+          mkdir -p ci-out
+          cp "$K" ci-out/xnu12377-local.bin
+          ls -l ci-out/xnu12377-local.bin
+          shasum -a 256 ci-out/xnu12377-local.bin | tee ci-out/xnu12377-local.bin.sha256
+          file ci-out/xnu12377-local.bin
+          echo "kernel input source commit: $(git -C hackios-xnu-kernel rev-parse HEAD)"
+
+      - name: Upload kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: xnu12377-local
+          path: ci-out/
+          if-no-files-found: error
+          retention-days: 14
