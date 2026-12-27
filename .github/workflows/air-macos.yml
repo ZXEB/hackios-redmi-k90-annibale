@@ -1,0 +1,113 @@
+name: air-macos
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner label (macos-26-intel has Xcode 26.6 + iPhoneOS 26.5 SDK)
+        type: string
+        default: macos-26-intel
+
+permissions:
+  contents: read
+
+jobs:
+  build-air:
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
+    timeout-minutes: 360
+    steps:
+      - name: Checkout workspace and submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Show toolchain
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          git -C hackios-xnu-userland rev-parse HEAD
+          git -C hackios-xnu-userland log --oneline -3
+
+      - name: Install host build tools
+        run: |
+          set -euo pipefail
+          brew install coreutils gpatch bison ninja
+          TOOLS="$RUNNER_TEMP/tools"
+          mkdir -p "$TOOLS"
+          CORE_PREFIX="$(brew --prefix coreutils)"
+          GPATCH_PREFIX="$(brew --prefix gpatch)"
+          BISON_PREFIX="$(brew --prefix bison)"
+          NINJA_BIN="$(command -v ninja)"
+          test -x "$CORE_PREFIX/libexec/gnubin/sha256sum"
+          test -x "$GPATCH_PREFIX/bin/gpatch"
+          test -x "$BISON_PREFIX/bin/bison"
+          test -x "$NINJA_BIN"
+          # mk-mesa.sh calls plain 'patch' and 'sha256sum'; macOS ships neither GNU variant.
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$GPATCH_PREFIX/bin/gpatch" > "$TOOLS/patch"
+          chmod 755 "$TOOLS/patch"
+          echo "$TOOLS" >> "$GITHUB_PATH"
+          echo "$CORE_PREFIX/libexec/gnubin" >> "$GITHUB_PATH"
+          echo "AIR_BISON=$BISON_PREFIX/bin" >> "$GITHUB_ENV"
+          echo "AIR_NINJA=$NINJA_BIN" >> "$GITHUB_ENV"
+          echo "AIR_VENV=/tmp/mesa-rebase/venv/bin" >> "$GITHUB_ENV"
+          python3 -m venv /tmp/mesa-rebase/venv
+          /tmp/mesa-rebase/venv/bin/pip install --disable-pip-version-check "meson==1.12.1" "mako==1.4.3" "PyYAML==6.0.3" "packaging==26.0"
+          "$TOOLS/patch" --version | head -1
+          "$CORE_PREFIX/libexec/gnubin/sha256sum" --version | head -1
+          "$BISON_PREFIX/bin/bison" --version | head -1
+          "$NINJA_BIN" --version
+
+      - name: Prepare patched Mesa 26.2.5 source
+        working-directory: hackios-xnu-userland
+        run: |
+          set -euo pipefail
+          command -v patch sha256sum
+          patch --version | head -1
+          mkdir -p ../hackios-xnu-kernel/xnu-deps/host/bin
+          PREPARE=1 VERSION=26.2.5 SHA256=794b3d1729075dae7ebd47c7283b7ca0cdb5dec668f7f11cc0a5d82f6138a0a5 REBASE=26 bash tools/mk-mesa.sh
+          T=../hackios-xnu-kernel/xnu-deps/build/mesa/mesa-26.2.5
+          test -s "$T/.annibale-patches"
+          grep -q 'Four independent FNV-1a lanes' "$T/src/compiler/air/air_metal_texture.inc"
+          echo "parallel rows_hash present in prepared source:"
+          grep -n 'Four independent FNV-1a lanes' "$T/src/compiler/air/air_metal_texture.inc"
+          cat ../hackios-xnu-kernel/xnu-deps/build/mesa/out/patch.log
+
+      - name: Set up arm64e Mesa cross build
+        run: |
+          set -euo pipefail
+          test -x "$AIR_VENV/meson"
+          test -x "$AIR_BISON/bison"
+          test -x "$AIR_NINJA"
+          python3 tools/k90auto/setup-mesa-arm64e.py
+          test -f hackios-xnu-kernel/out/ios26-resume/mesa-arm64e/cross.ini
+          sed -n '1,30p' hackios-xnu-kernel/out/ios26-resume/mesa-arm64e/cross.ini
+
+      - name: Build libannibaleair.dylib
+        run: |
+          set -euo pipefail
+          python3 tools/k90auto/build-air.py
+          LIB=hackios-xnu-kernel/out/ios26-resume/bbmetal-device/libannibaleair.dylib
+          REC=hackios-xnu-kernel/out/ios26-resume/mesa-arm64e/air-build-record.json
+          test -s "$LIB"
+          test -s "$REC"
+          ls -l "$LIB" "$REC"
+          shasum -a 256 "$LIB" | tee ci-out-air.sha256
+          file "$LIB"
+          otool -hv "$LIB"
+          codesign -dv "$LIB" 2>&1 || true
+          cat "$REC"
+
+      - name: Upload AIR library
+        uses: actions/upload-artifact@v4
+        with:
+          name: libannibaleair-rows-hash
+          path: |
+            hackios-xnu-kernel/out/ios26-resume/bbmetal-device/libannibaleair.dylib
+            hackios-xnu-kernel/out/ios26-resume/mesa-arm64e/air-build-record.json
+            ci-out-air.sha256
+          if-no-files-found: error
+          retention-days: 14
