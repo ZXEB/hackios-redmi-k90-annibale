@@ -238,6 +238,8 @@
 - [GitHub Actions macOS 内核构建与相机资料（2026-12-27）](progress/2026-12-27-github-actions-and-camera-variants.md)：`macos-26-intel` runner（Xcode 26.6、iPhoneOS 26.5 SDK）构建 XNU 12377 成功，记录 `gmake`/`nproc` 修复、内核产物摘要、V57 设备清单与超广角/长焦挂线。
 - [拔充电器重启定因、CDP 充电预算与默认调频调参（2026-12-27）](progress/2026-12-27-panic-charging-scheduling-fixes.md)：定位 MPSS fatal 后 `ipcr_send` 读取休眠 WLAN 的 MHI BAR 导致 panic 并加入唤醒守卫；CDP 输入/充电预算由 900/900 提到 1500/2000 mA；调高触摸底线、加紧赶工触发并默认开启有界启动加速。
 
+- [酷安信息流滚动卡顿采样与 iDroid iAuth 方案核对（2026-12-27）](progress/2026-12-27-coolapk-frame-pacing-and-iauth-review.md)：backboardd 每帧 `buffer_texture_upload` 串行 FNV 哈希约 245 个未变纹理，refresh 平均 21 ms/commit；已提交四路并行哈希 `fa186f6`，待重建 arm64e 库。另核对 `tiann/iauth` 依赖与 K90 v0.3.6 缺口。
+
 ## 8. 上游与同类项目对照
 
 - [小米 15 iOS 26 参考仓库对照（2026-10-31）](analysis/2026-10-31-dada-reference-comparison.md)。
